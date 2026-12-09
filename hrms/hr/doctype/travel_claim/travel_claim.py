@@ -1,3 +1,4 @@
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -28,7 +29,7 @@ class TravelClaim(Document):
         self.get_advance()
         self.calculate_amount()
         validate_workflow_states(self)
-        if self.workflow_state not in ("Approved","Cancelled","Draft"):
+        if self.workflow_state not in ("Approved", "Cancelled", "Draft"):
             notify_workflow_states(self)
 
     def on_submit(self):
@@ -37,12 +38,14 @@ class TravelClaim(Document):
 
     def before_cancel(self):
         if self.journal_entry:
-            journal_entry = frappe.get_doc("Journal Entry", self.journal_entry)
-            if journal_entry.docstatus == 1:
-                journal_entry.cancel()
-                frappe.msgprint(
-                    _("Journal Entry {0} has been canceled.").format(self.journal_entry)
-                )
+            pass
+            # frappe.throw("hi3")
+            # journal_entry = frappe.get_doc("Journal Entry", self.journal_entry)
+            # if journal_entry.docstatus == 1:
+            #     journal_entry.cancel()
+            #     frappe.msgprint(
+            #         _("Journal Entry {0} has been canceled.").format(self.journal_entry)
+            #     )
 
     def on_cancel(self):
         notify_workflow_states(self)
@@ -57,13 +60,17 @@ class TravelClaim(Document):
             )
 
     def calculate_amount(self):
-        total,base_total,advance_amount = 0.0, 0.0,0.0
+        total, base_total, advance_amount = 0.0, 0.0, 0.0
+
         for d in self.get("items"):
-            #frappe.msgprint(str(d.mileage_rate))
             # Recalculate DSA amount based on percentage
             self.calculate_dsa_amount(d)
-            d.amount=d.amount+d.mileage_amount
+
+            # Add mileage amount
+            d.amount = d.amount + d.mileage_amount
+
             total += flt(d.amount)
+
         self.total_amount = flt(total)
 
         if self.miscellaneous_amount:
@@ -73,12 +80,17 @@ class TravelClaim(Document):
 
     def calculate_dsa_amount(self, item):
         """Calculate DSA amount based on percentage and base DSA rate"""
+
         if not item.dsa_percent:
             item.dsa_percent = 100
 
         # Get base DSA rate from employee grade
-        employee_grade = frappe.db.get_value("Employee", self.employee, "grade")
-        base_dsa = frappe.db.get_value("Employee Grade", employee_grade, "dsa")
+        employee_grade = frappe.db.get_value(
+            "Employee", self.employee, "grade"
+        )
+        base_dsa = frappe.db.get_value(
+            "Employee Grade", employee_grade, "dsa"
+        )
 
         if not base_dsa:
             frappe.throw(
@@ -89,17 +101,28 @@ class TravelClaim(Document):
             )
 
         # Calculate actual DSA amount based on percentage
-        if self.travel_type == "International" and item.country and item.country!='Bhutan':
+        if self.travel_type == "International" and item.country and item.country != "Bhutan":
+
             # For international travel, get DSA from DSA Out Country
-            dsa_international = frappe.get_doc("DSA Out Country", item.country)
+            dsa_international = frappe.get_doc(
+                "DSA Out Country", item.country
+            )
+
             if not dsa_international:
-                frappe.throw(f"DSA rates not set for country: {item.country}")
+                frappe.throw(
+                    f"DSA rates not set for country: {item.country}"
+                )
 
             grade_found = False
+
             for dsa_int in dsa_international.country_dsa_detail:
                 if dsa_int.grade == employee_grade:
                     base_dsa_amount = flt(dsa_int.dsa) * self.exchange_rate
-                    item.dsa = base_dsa_amount * flt(item.dsa_percent) / 100
+
+                    item.dsa = (
+                        base_dsa_amount * flt(item.dsa_percent) / 100
+                    )
+
                     grade_found = True
                     break
 
@@ -107,12 +130,20 @@ class TravelClaim(Document):
                 frappe.throw(
                     f"DSA rates not set for grade {employee_grade} in country {item.country}"
                 )
-        else:
-            # For domestic travel, use employee grade DSA
-            item.dsa = base_dsa * flt(item.dsa_percent) / 100
 
-        # Recalculate amount based on updated DSA and number of days
+        else:
+            # For domestic travel and Bhutan, use employee grade DSA
+            item.dsa = (
+                base_dsa * flt(item.dsa_percent) / 100
+            )
+
+        # Calculate DSA amount based on number of days
         item.amount = flt(item.no_of_days) * flt(item.dsa)
+
+        # Divide DSA amount by exchange rate only for India and Bhutan
+        if item.country in ("India"):
+            exchange_rate = flt(self.exchange_rate) or 1
+            item.amount = flt(item.amount) / exchange_rate
 
     def get_advance(self):
         self.set("advances", [])
@@ -138,7 +169,10 @@ class TravelClaim(Document):
         advances = query.run(as_dict=True)
 
         if not advances:
-            frappe.msgprint("No approved advances found for this request.", alert=True)
+            frappe.msgprint(
+                "No approved advances found for this request.",
+                alert=True
+            )
 
         self.set("advances", advances)
 
@@ -146,9 +180,11 @@ class TravelClaim(Document):
         travel_expense_account = frappe.db.get_value(
             "Travel Type", self.travel_type, "account"
         )
+
         advance_account = frappe.db.get_value(
             "Company", self.company, "travel_advance_account"
         )
+
         bank_account = frappe.db.get_value(
             "Branch", self.branch, "expense_bank_account"
         )
@@ -179,6 +215,7 @@ class TravelClaim(Document):
 
         # Posting Journal Entry
         accounts = []
+
         accounts.append(
             {
                 "account": travel_expense_account,
@@ -188,7 +225,7 @@ class TravelClaim(Document):
                 "party_check": 1,
                 "party_type": "Employee",
                 "party": self.employee,
-                "name1":self.employee_name,
+                "name1": self.employee_name,
                 "is_advance": "Yes",
                 "reference_type": "Travel Claim",
                 "reference_name": self.name,
@@ -205,7 +242,7 @@ class TravelClaim(Document):
                     "party_check": 1,
                     "party_type": "Employee",
                     "party": self.employee,
-                    "name1":self.employee_name
+                    "name1": self.employee_name,
                 }
             )
 
@@ -213,8 +250,9 @@ class TravelClaim(Document):
             {
                 "account": bank_account,
                 "credit": flt(self.total_amount) - flt(self.advance_amount),
-                "credit_in_account_currency": flt(self.total_amount)
-                - flt(self.advance_amount),
+                "credit_in_account_currency": (
+                    flt(self.total_amount) - flt(self.advance_amount)
+                ),
                 "cost_center": self.cost_center,
             }
         )
@@ -229,7 +267,7 @@ class TravelClaim(Document):
                 "doctype": "Journal Entry",
                 "voucher_type": voucher_type,
                 "naming_series": naming_series,
-                "title": "Travel Claim - "+self.employee_name+"-" + self.employee,
+                "title": "Travel Claim - " + self.employee_name + "-" + self.employee,
                 "user_remark": "Travek Claim - " + self.employee,
                 "posting_date": nowdate(),
                 "company": self.company,
@@ -239,15 +277,20 @@ class TravelClaim(Document):
         )
 
         je.save(ignore_permissions=True)
+
         self.db_set("journal_entry", je.name)
+
         self.db_set(
             "journal_entry_status",
             "Forwarded to accounts for processing payment on {0}".format(
                 now_datetime().strftime("%Y-%m-%d %H:%M:%S")
             ),
         )
+
         frappe.msgprint(
-            _("{} posted to accounts").format(frappe.get_desk_link(je.doctype, je.name))
+            _("{} posted to accounts").format(
+                frappe.get_desk_link(je.doctype, je.name)
+            )
         )
 
 
@@ -255,8 +298,14 @@ class TravelClaim(Document):
 def get_travel_claim(dt, dn):
     doc = frappe.get_doc(dt, dn)
 
-    employee_grade = frappe.db.get_value("Employee", doc.employee, "grade")
-    dsa = frappe.db.get_value("Employee Grade", employee_grade, "dsa")
+    employee_grade = frappe.db.get_value(
+        "Employee", doc.employee, "grade"
+    )
+
+    dsa = frappe.db.get_value(
+        "Employee Grade", employee_grade, "dsa"
+    )
+
     if not dsa:
         frappe.throw(
             "Daily Subsistence Allowance (DSA) is not set for Employee Grade: {}. Please update it.".format(
@@ -265,9 +314,12 @@ def get_travel_claim(dt, dn):
             title="Missing DSA Configuration",
         )
 
-    return_day_dsa = frappe.db.get_single_value("HR Settings", "return_day_dsa")
+    return_day_dsa = frappe.db.get_single_value(
+        "HR Settings", "return_day_dsa"
+    )
 
     tc = frappe.new_doc("Travel Claim")
+
     tc.posting_date = frappe.utils.nowdate()
     tc.employee = doc.employee
     tc.employee_name = doc.employee_name
@@ -277,35 +329,51 @@ def get_travel_claim(dt, dn):
     tc.mode_of_travel = doc.mode_of_travel
     tc.branch = doc.branch
     tc.cost_center = doc.cost_center
-    tc.approver=doc.approver
-    tc.approver_name=doc.approver_name
-    tc.approver_designation=doc.approver_designation
+    tc.approver = doc.approver
+    tc.approver_name = doc.approver_name
+    tc.approver_designation = doc.approver_designation
 
     for d in doc.get("items"):
         item = d.as_dict()
+
         if d.is_last_day == 1:
-            item["dsa_percent"] = return_day_dsa if return_day_dsa else 100
+            item["dsa_percent"] = (
+                return_day_dsa if return_day_dsa else 100
+            )
         else:
             item["dsa_percent"] = 100
 
-        # Calculate initial DSA amount (this will be recalculated when percentage changes)
+        # Calculate initial DSA amount
         if doc.travel_type == "International" and d.country:
-            if d.country=="Bhutan":
-                item["dsa"] = dsa * flt(item["dsa_percent"]) / 100
-                
+
+            if d.country == "Bhutan":
+                item["dsa"] = (
+                    dsa * flt(item["dsa_percent"]) / 100
+                )
+
             else:
-                dsa_international = frappe.get_doc("DSA Out Country", d.country)
+                dsa_international = frappe.get_doc(
+                    "DSA Out Country", d.country
+                )
+
                 if not dsa_international:
-                    frappe.throw(f"DSA rates not set for country: {d.country}")
+                    frappe.throw(
+                        f"DSA rates not set for country: {d.country}"
+                    )
 
                 grade_found = False
+
                 for dsa_int in dsa_international.country_dsa_detail:
-                #frappe.msgprint(str(d.country))
-                
-                    
                     if dsa_int.grade == employee_grade:
-                        base_dsa_amount = flt(dsa_int.dsa) * doc.exchange_rate
-                        item["dsa"] = base_dsa_amount * flt(item["dsa_percent"]) / 100
+                        base_dsa_amount = (
+                            flt(dsa_int.dsa) * doc.exchange_rate
+                        )
+
+                        item["dsa"] = (
+                            base_dsa_amount
+                            * flt(item["dsa_percent"]) / 100
+                        )
+
                         grade_found = True
                         break
 
@@ -313,11 +381,28 @@ def get_travel_claim(dt, dn):
                     frappe.throw(
                         f"DSA rates not set for grade {employee_grade} in country {d.country}"
                     )
-        else:
-            item["dsa"] = dsa * flt(item["dsa_percent"]) / 100
 
-        item["no_of_days"] = date_diff(d.to_date, d.from_date) + 1
-        item["amount"] = flt(item["no_of_days"]) * flt(item["dsa"])
+        else:
+            item["dsa"] = (
+                dsa * flt(item["dsa_percent"]) / 100
+            )
+
+        item["no_of_days"] = (
+            date_diff(d.to_date, d.from_date) + 1
+        )
+
+        # Calculate DSA amount
+        item["amount"] = (
+            flt(item["no_of_days"]) * flt(item["dsa"])
+        )
+
+        # Divide DSA amount by exchange rate only for India and Bhutan
+        if item.get("country") in ("India", "Bhutan"):
+            exchange_rate = flt(doc.exchange_rate) or 1
+            item["amount"] = (
+                flt(item["amount"]) / exchange_rate
+            )
+
         tc.append("items", item)
 
     tc.travel_authorization = doc.name
@@ -327,39 +412,51 @@ def get_travel_claim(dt, dn):
     return tc.as_dict()
 
 
-
-
 def get_permission_query_conditions(user=None):
-    
+
     if not user:
         user = frappe.session.user
 
     user_roles = frappe.get_roles(user)
-    if user == "Administrator" or "HR User" in user_roles or "Accounts Manager" in user_roles or "Accounts User" in user_roles or "System Manager" in user_roles :
+
+    if (
+        user == "Administrator"
+        or "HR User" in user_roles
+        or "Accounts Manager" in user_roles
+        or "Accounts User" in user_roles
+        or "System Manager" in user_roles
+    ):
         return
 
     # Base conditions: owner, employee link, and approver view
     conditions = f"""
-		    
-			`tabTravel Claim`.owner = '{user}'
-			OR
-			EXISTS (
-				SELECT 1 FROM `tabEmployee`
-				WHERE `tabEmployee`.name = `tabTravel Claim`.employee
-				AND `tabEmployee`.user_id = '{user}'
-				AND `tabTravel Claim`.docstatus != 2
-			)
-			OR
-			(`tabTravel Claim`.approver = '{user}'
-			 AND `tabTravel Claim`.workflow_state NOT IN ('Draft', 'Rejected', 'Cancelled', 'Waiting for Verification','Waiting for Finance Verification','Waiting Recommendation'))
-	""" 
-    
+        `tabTravel Claim`.owner = '{user}'
+        OR
+        EXISTS (
+            SELECT 1 FROM `tabEmployee`
+            WHERE `tabEmployee`.name = `tabTravel Claim`.employee
+            AND `tabEmployee`.user_id = '{user}'
+            AND `tabTravel Claim`.docstatus != 2
+        )
+        OR
+        (
+            `tabTravel Claim`.approver = '{user}'
+            AND `tabTravel Claim`.workflow_state NOT IN (
+                'Draft',
+                'Rejected',
+                'Cancelled',
+                'Waiting for Verification',
+                'Waiting for Finance Verification',
+                'Waiting Recommendation'
+            )
+        )
+    """
+
     # if "Verifier" in user_roles:
     #     conditions += f"""
-	# 		OR
-	# 		(`tabTravel Authorization`.reports_to = '{user}'
-	# 		 AND `tabTravel Authorization`.workflow_state = 'Waiting for Verification')
-	# 	"""
-    # conditions += ")"
+    #         OR
+    #         (`tabTravel Authorization`.reports_to = '{user}'
+    #          AND `tabTravel Authorization`.workflow_state = 'Waiting for Verification')
+    #     """
 
     return conditions

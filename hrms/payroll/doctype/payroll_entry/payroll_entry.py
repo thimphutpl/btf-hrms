@@ -1399,6 +1399,20 @@ def get_filtered_employees(
 	SalaryStructure = frappe.qb.DocType("Salary Structure")
 	Employee = frappe.qb.DocType("Employee")
 
+	# query = (
+	# 	frappe.qb.from_(Employee)
+	# 	.join(SalaryStructure)
+	# 	.on(Employee.name == SalaryStructure.employee)
+	# 	.where(
+	# 		(SalaryStructure.is_active == "Yes")
+	# 		&(Employee.status != "Inactive")
+	# 		& (Employee.company == filters.company)
+			
+	# 		& ((Employee.date_of_joining <= SalaryStructure.from_date) | (Employee.date_of_joining.isnull()))
+	# 		& ((Employee.relieving_date >= SalaryStructure.from_date) | (Employee.relieving_date.isnull()))
+	# 	)
+	# )
+
 	query = (
 		frappe.qb.from_(Employee)
 		.join(SalaryStructure)
@@ -1409,7 +1423,7 @@ def get_filtered_employees(
 			& (Employee.company == filters.company)
 			
 			& ((Employee.date_of_joining <= SalaryStructure.from_date) | (Employee.date_of_joining.isnull()))
-			& ((Employee.relieving_date >= SalaryStructure.from_date) | (Employee.relieving_date.isnull()))
+			& ((Employee.relieving_date >= filters.start_date) | (Employee.relieving_date.isnull()))
 		)
 	)
 
